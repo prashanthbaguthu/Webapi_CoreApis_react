@@ -1,0 +1,14 @@
+# .NET build output
+bin/
+obj/
+.vs/
+
+# Visual Studio user files
+*.user
+*.suo
+
+# Development settings (may contain secrets)
+appsettings.Development.json
+
+# Logs (optional)
+ErrorLogs/
