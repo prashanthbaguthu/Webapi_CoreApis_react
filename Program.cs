@@ -6,9 +6,10 @@ using NLog;
 using NLog.Web;
 using Serilog;
 
+using Webapi_CoreApis.Hubs;
 using Webapi_CoreApis.Data;
-using Webapi_CoreApis.Services;          // ✅ JwtService + UserService
-using Webapi_CoreApis.Interfaces;        // ✅ IUserService
+using Webapi_CoreApis.Services;
+using Webapi_CoreApis.Interfaces;
 using EmployeeAPI.Extensions;
 using YourNamespace.Middlewares;
 
@@ -20,35 +21,40 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
 
-    // ===============================
-    // ✅ Logging Setup
-    // ===============================
+    // =========================================
+    // Logging Setup
+    // =========================================
     builder.Logging.ClearProviders();
     builder.Host.UseNLog();
     builder.Host.UseSerilog();
 
-    // ===============================
-    // ✅ Database Connection
-    // ===============================
+    // =========================================
+    //  Database Configuration
+    // =========================================
     builder.Services.AddDbContext<ApplicationDbContext>(options =>
         options.UseSqlServer(
             builder.Configuration.GetConnectionString("DefaultConnection")
         )
     );
 
-    // ===============================
-    // ✅ Dependency Injection (Your Extension)
-    // ===============================
+    // =========================================
+    //  Dependency Injection
+    // =========================================
     builder.Services.AddApplicationServices();
 
-    // ===============================
-    // ✅ Add Controllers
-    // ===============================
+    // =========================================
+    //  Controllers
+    // =========================================
     builder.Services.AddControllers();
 
-    // ===============================
-    // ✅ JWT Authentication Setup
-    // ===============================
+    // =========================================
+    //  SignalR
+    // =========================================
+    builder.Services.AddSignalR();
+
+    // =========================================
+    // JWT Authentication Setup
+    // =========================================
     var jwtSettings = builder.Configuration.GetSection("Jwt");
     var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]);
 
@@ -57,32 +63,47 @@ try
         {
             options.TokenValidationParameters = new TokenValidationParameters
             {
-                // ✅ Validate Token
                 ValidateIssuer = true,
                 ValidateAudience = true,
                 ValidateLifetime = true,
                 ValidateIssuerSigningKey = true,
 
-                // ✅ Issuer & Audience
                 ValidIssuer = jwtSettings["Issuer"],
                 ValidAudience = jwtSettings["Audience"],
 
-                // ✅ Secret Key
                 IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+
+            // IMPORTANT: Enable JWT for SignalR
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    var path = context.HttpContext.Request.Path;
+
+                    if (!string.IsNullOrEmpty(accessToken) &&
+                        path.StartsWithSegments("/chatHub"))
+                    {
+                        context.Token = accessToken;
+                    }
+
+                    return Task.CompletedTask;
+                }
             };
         });
 
     builder.Services.AddAuthorization();
 
-    // ===============================
-    // ✅ Register Services for JWT Login
-    // ===============================
-    builder.Services.AddScoped<JwtService>();                 // ✅ Token Generator
-    builder.Services.AddScoped<IUserService, UserService>();  // ✅ DB Login Service
+    // =========================================
+    //  Register Services
+    // =========================================
+    builder.Services.AddScoped<JwtService>();
+    builder.Services.AddScoped<IUserService, UserService>();
 
-    // ===============================
-    // ✅ Swagger + JWT Authorize Button
-    // ===============================
+    // =========================================
+    //  Swagger with JWT Support
+    // =========================================
     builder.Services.AddEndpointsApiExplorer();
 
     builder.Services.AddSwaggerGen(options =>
@@ -90,7 +111,7 @@ try
         options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
         {
             Name = "Authorization",
-            Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http, // ✅ Correct Type
+            Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
             Scheme = "Bearer",
             BearerFormat = "JWT",
             In = Microsoft.OpenApi.Models.ParameterLocation.Header,
@@ -113,54 +134,55 @@ try
         });
     });
 
-    // ===============================
-    // ✅ CORS Policy
-    // ===============================
+    // =========================================
+    // CORS (Required for React + SignalR)
+    // =========================================
     builder.Services.AddCors(options =>
     {
-        options.AddPolicy("AllowAll", policy =>
-            policy.AllowAnyOrigin()
+        options.AddPolicy("AllowReact", policy =>
+            policy.WithOrigins("http://localhost:3000") // React URL
                   .AllowAnyHeader()
                   .AllowAnyMethod()
+                  .AllowCredentials()
         );
     });
 
-    // ===============================
-    // ✅ Build App
-    // ===============================
+    // =========================================
+    //  Build App
+    // =========================================
     var app = builder.Build();
 
-    // ===============================
-    // ✅ Global Exception Middleware
-    // ===============================
+    // =========================================
+    //  Global Exception Middleware
+    // =========================================
     app.UseMiddleware<ExceptionMiddleware>();
 
-    // ===============================
-    // ✅ Swagger Only in Development
-    // ===============================
     if (app.Environment.IsDevelopment())
     {
         app.UseSwagger();
         app.UseSwaggerUI();
     }
 
-    // ===============================
-    // ✅ Middleware Pipeline Order
-    // ===============================
-    app.UseHttpsRedirection();
+   // app.UseHttpsRedirection();
 
-    app.UseCors("AllowAll");
+    app.UseRouting();
 
-    // ✅ JWT Must Come Before Authorization
+    app.UseCors("AllowReact");
+
     app.UseAuthentication();
     app.UseAuthorization();
 
-    // ===============================
-    // ✅ Map Controllers
-    // ===============================
+    // =========================================
+    //  Map Controllers
+    // =========================================
     app.MapControllers();
 
-   app.Run();
+    // =========================================
+    //  Map SignalR Hub
+    // =========================================
+    app.MapHub<ChatHub>("/chatHub");
+
+    app.Run();
 }
 catch (Exception ex)
 {
