@@ -22,5 +22,7 @@
         public static string DistrictId = "@DistrictId";
         public static string StateId = "@StateId";
         public static string CountryId = "@CountryId";
+        public static string CourseID = "@CourseID";
     }
+    
 }

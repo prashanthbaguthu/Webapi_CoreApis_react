@@ -238,10 +238,10 @@ namespace EmployeeAPI.Data
 
             using (SqlConnection con = new SqlConnection(_connectionString))
             {
-                using (SqlCommand cmd = new SqlCommand("Get_Software_Courses", con))
+                using (SqlCommand cmd = new SqlCommand(CommonSps.Get_Software_Courses, con))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@CourseID", SqlDbType.Int).Value = 0;
+                    cmd.Parameters.Add(CommonParameters.CourseID, SqlDbType.Int).Value = 0;
 
                     using (SqlDataAdapter da = new SqlDataAdapter(cmd))
                     {
@@ -249,7 +249,6 @@ namespace EmployeeAPI.Data
                     }
                 }
             }
-
             return dt;
         }
 

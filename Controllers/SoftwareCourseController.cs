@@ -1,6 +1,5 @@
 ﻿using EmployeeAPI.Business;
 using Microsoft.AspNetCore.Mvc;
-using Newtonsoft.Json;
 using System.Data;
 
 namespace Webapi_CoreApis.Controllers
@@ -10,17 +9,21 @@ namespace Webapi_CoreApis.Controllers
     public class SoftwareCourseController : ControllerBase
     {
         private readonly CommonBusiness _business;
-
-        public SoftwareCourseController(CommonBusiness business)
+        public SoftwareCourseController(CommonBusiness business)  //  Automaticaly Object Will Created Constructor Dependency Injection
         {
             _business = business;
         }
         [HttpGet]
-        public IActionResult GetAllCourses()
+        public IActionResult Get()
         {
             DataTable dt = _business.GetAllCourses();
-            string json = JsonConvert.SerializeObject(dt);
-            return Content(json, "application/json");
+
+            var result = new
+            {
+                columns = dt.Columns.Cast<DataColumn>().Select(c => new { columnName = c.ColumnName }).ToList(),
+                rows = dt.AsEnumerable().Select(r => r.ItemArray.Select(x => x?.ToString()).ToList()).ToList()
+            };
+            return Ok(result);
         }
     }
 }
